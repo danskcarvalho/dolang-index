@@ -20,6 +20,7 @@ import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import UTC, datetime, timedelta
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Iterable
@@ -40,6 +41,9 @@ MAX_KEYWORDS = 10
 
 MAX_ENTRY = 10_000
 """The largest file, in bytes, that is read as an entry."""
+
+PATIENCE = timedelta(days=3)
+"""How long a request is tried again that GitHub gives no answer about."""
 
 DEVICES = {"con", "prn", "aux", "nul"} | {f"{port}{digit}" for port in ("com", "lpt") for digit in range(10)}
 """Names Windows cannot use for files."""
@@ -263,6 +267,8 @@ class Request:
     """Its last commit: everything that is read is read at this one."""
     base: str
     """The commit of the index it is compared with."""
+    made: datetime | None = None
+    """When it was opened."""
     is_draft: bool = False
     is_own: bool = False
     """Whether it comes from a branch of the index itself, which only its maintainers can push to. They cannot fork
@@ -336,7 +342,8 @@ class GitHub:
                 found.append(
                     Request(
                         number=pull["number"], author=pull["user"]["login"], author_id=pull["user"]["id"],
-                        head=pull["head"]["sha"], base=pull["base"]["sha"], is_draft=pull["draft"],
+                        head=pull["head"]["sha"], base=pull["base"]["sha"], made=datetime.fromisoformat(pull["created_at"]),
+                        is_draft=pull["draft"],
                         is_own=home is not None and home["id"] == pull["base"]["repo"]["id"],
                     )  # fmt: skip
                 )
@@ -561,6 +568,9 @@ class Run:
             except (Unavailable, subprocess.CalledProcessError) as error:
                 print(f"request {request.number}: not decided, {error}", file=sys.stderr)
                 undecided += 1
+                if request.made and datetime.now(UTC) - request.made > PATIENCE:
+                    with contextlib.suppress(Unavailable):
+                        self.github.close(request, "GitHub gave no usable answer about this request for days. Open a new one to try again.")
             # Whatever else goes wrong with one request, the others behind it get their turn, and this one does not come
             # back for ever.
             except Exception as error:  # noqa: BLE001

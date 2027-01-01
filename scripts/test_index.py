@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import unittest
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import index
@@ -299,6 +300,10 @@ class TestRequests(Base):
         self.assertEqual(self.go(), 2)
         self.assertIn("could not be read", self.github.closed[bad])
         self.assertNotIn(waiting, self.github.closed)
+        old = self.request(down.to_toml(), down.path, made=datetime.now(UTC) - timedelta(days=4))
+        self.go()
+        self.assertNotIn(waiting, self.github.closed)
+        self.assertIn("no usable answer", self.github.closed[old])
         self.assertIn("Done.", self.github.closed[done])
         self.github.down.clear()
         self.assertEqual(self.go(), 0)
