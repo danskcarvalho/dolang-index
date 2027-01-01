@@ -1,0 +1,6 @@
+name = "test_shapes"
+full_name = "danskcarvalho/dolang-test-shapes"
+repo = "danskcarvalho/dolang-test-shapes"
+owner_id = 5154953
+components = ["shapes", "shapes_draw"]
+repo_id = 1520188868
