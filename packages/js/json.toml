@@ -1,0 +1,8 @@
+name = "json"
+full_name = "danskcarvalho/json-dopackage"
+repo = "danskcarvalho/json-dopackage"
+owner_id = 5154953
+components = ["json"]
+about = "Reads and writes JSON"
+keywords = ["parser", "text"]
+repo_id = 1520595933
