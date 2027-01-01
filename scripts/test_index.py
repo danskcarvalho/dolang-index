@@ -304,10 +304,14 @@ class TestRequests(Base):
         self.go()
         self.assertNotIn(waiting, self.github.closed)
         self.assertIn("no usable answer", self.github.closed[old])
+        own = self.request(down.to_toml(), down.path, made=datetime.now(UTC) - timedelta(days=4), is_own=True)
+        self.go()
+        self.assertNotIn(own, self.github.closed)
         self.assertIn("Done.", self.github.closed[done])
         self.github.down.clear()
         self.assertEqual(self.go(), 0)
         self.assertIn("Done.", self.github.closed[waiting])
+        self.assertIn("Done.", self.github.closed[own])
 
     def test_requests_of_the_maintainers(self):
         package = self.package(entry("json"))

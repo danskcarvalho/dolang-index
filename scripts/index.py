@@ -568,7 +568,7 @@ class Run:
             except (Unavailable, subprocess.CalledProcessError) as error:
                 print(f"request {request.number}: not decided, {error}", file=sys.stderr)
                 undecided += 1
-                if request.made and datetime.now(UTC) - request.made > PATIENCE:
+                if request.made and not request.is_own and datetime.now(UTC) - request.made > PATIENCE:
                     with contextlib.suppress(Unavailable):
                         self.github.close(request, "GitHub gave no usable answer about this request for days. Open a new one to try again.")
             # Whatever else goes wrong with one request, the others behind it get their turn, and this one does not come
