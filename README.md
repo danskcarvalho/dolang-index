@@ -19,7 +19,7 @@ about = "Reads and writes JSON"
 keywords = ["text", "parser"]
 ```
 
-Nobody has to approve it. A script answers within minutes, and either adds the package or says what is wrong. It
+Nobody has to approve it. A script answers, at the latest within the hour, and either adds the package or says what is wrong. It
 writes the entry itself, so your request is closed and not merged in both cases.
 
 What it checks:
@@ -52,3 +52,10 @@ when the repository is back.
 | `search/js.tsv` | A line for each word that begins with `js` and each package it finds. Only the script writes these |
 | `scripts/index.py` | The script. `python3 -m unittest discover -s scripts` tests it |
 | `.github/workflows/packages.yml` | Runs it for each request, twice an hour in case GitHub skipped one, and once a week to look for repositories that are gone |
+
+## For the maintainer
+
+GitHub blocks `pull_request_target` in public repositories unless their owner allows it. Without it requests still get
+their answer, from the run twice an hour. To have it within a minute, make a policy in *Settings → Actions →
+Policies*: active, for the workflow `.github/workflows/packages.yml`, with the events `pull_request_target`, `schedule`
+and `workflow_dispatch`. The trigger is safe here, because the workflow never checks out or runs anything of a request.
