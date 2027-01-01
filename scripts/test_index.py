@@ -156,6 +156,7 @@ class TestRequests(Base):
         good = self.package(entry("json")).to_toml()
         for text, expected in (
             ("name = ", "no TOML"),
+            (good.replace("owner_id = 1", f"owner_id = {'9' * 5000}"), "no TOML"),
             (good + "extra = 1\n", "`extra` is no field"),
             (good.replace("owner_id = 1", "owner_id = true"), "`owner_id` has the wrong type"),
             (good.replace("owner_id = 1", "owner_id = -1"), "`owner_id` must be the number"),
@@ -195,7 +196,7 @@ class TestRequests(Base):
 
     def test_similar_names(self):
         for one, other, expected in (
-            ("parser", "parsers", True), ("parser", "aparser", True), ("parser", "pasrer", False), ("parser", "purser", True),
+            ("parser", "parsers", True), ("parser", "aparser", True), ("parser", "pasrer", True), ("requests", "reqeusts", True), ("parser", "pasrre", False), ("parser", "purser", True),
             ("json", "jsonb", False), ("json", "js_on", True), ("parser", "parsing", False), ("parser", "parserxx", False),
         ):  # fmt: skip
             self.assertEqual(index.is_similar(one, other), expected, (one, other))
@@ -217,6 +218,8 @@ class TestRequests(Base):
         self.assertIn("Done.", self.ask(moved))
         now = self.entries()["json"]
         self.assertEqual((now.full_name, now.repo), ("ann/json", "ann/json-lib"))
+        found = {path.name: path.read_text() for path in self.root.glob("repositories/*")}
+        self.assertEqual(found, {"ann~json.txt": "json\n", "ann~json-lib.txt": "json\n"})
         # Neither the old name nor the new one can be another package's.
         for repo in ("ann/json", "ann/json-lib"):
             other = self.package(entry("other", full_name=repo, repo=repo))
@@ -248,6 +251,7 @@ class TestRequests(Base):
         self.refused(self.ask(self.package(good, full_name="ann/renamed")), "is now `ann/renamed`")
         for toml, expected in (
             ("index = ", "is no TOML"),
+            (f"index = {'9' * 5000}", "is no TOML"),
             ("", "`components` is not what"),
             ('index = "other"\n[components]\njson = []\n', "`index` there is `other`"),
             ('about = "Other"\n[components]\njson = []\n', "`about` is not what"),
@@ -293,10 +297,11 @@ class TestRequests(Base):
         waiting = self.request(down.to_toml(), down.path)
         done = self.request(good.to_toml(), good.path)
         self.assertEqual(self.go(), 2)
+        self.assertIn("could not be read", self.github.closed[bad])
         self.assertNotIn(waiting, self.github.closed)
         self.assertIn("Done.", self.github.closed[done])
         self.github.down.clear()
-        self.assertEqual(self.go(), 1)
+        self.assertEqual(self.go(), 0)
         self.assertIn("Done.", self.github.closed[waiting])
 
     def test_requests_of_the_maintainers(self):
@@ -373,7 +378,7 @@ class TestLists(Base):
         index.save(clone, "Add json")
         index.save(clone, "nothing new")
         self.assertEqual(git("-C", remote, "log", "--format=%s", "main").split("\n")[:2], ["Add json", "first"])
-        self.assertEqual(git("-C", remote, "ls-tree", "-r", "--name-only", "main").split(), ["packages/js/json.toml", "search/js.tsv"])
+        self.assertEqual(git("-C", remote, "ls-tree", "-r", "--name-only", "main").split(), ["packages/js/json.toml", "repositories/ann~json.txt", "search/js.tsv"])
 
 
 if __name__ == "__main__":

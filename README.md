@@ -27,7 +27,7 @@ What it checks:
 - The request adds or changes one entry and nothing else.
 - Names are snake_case with 2 to 40 characters, no part like `_v2`, and no word of the language. They are not taken,
   neither by a package nor by a component of one, and are not too similar to somebody else's: they differ in more
-  than `_`, and from five characters on in more than one character.
+  than `_`, and from five characters on in more than one character, or two that changed places.
 - The repository is public and yours, or its `package.toml` names you in `owners`. That file says the same as the
   entry, and there is a tag such as `v1.0.0`.
 - An account has at most 20 names of packages and components.
@@ -50,6 +50,7 @@ when the repository is back.
 |---|---|
 | `packages/js/json.toml` | One file for each package |
 | `search/js.tsv` | A line for each word that begins with `js` and each package it finds. Only the script writes these |
+| `repositories/ann~json.txt` | The name of the package that is, or was first, in the repository `ann/json`. Only the script writes these |
 | `scripts/index.py` | The script. `python3 -m unittest discover -s scripts` tests it |
 | `.github/workflows/packages.yml` | Runs it for each request, twice an hour in case GitHub skipped one, and once a week to look for repositories that are gone |
 

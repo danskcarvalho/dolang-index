@@ -10,6 +10,7 @@ get in.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -94,6 +95,11 @@ class Entry:
         return path_of(self.name)
 
     @property
+    def repository_files(self) -> set[str]:
+        """The files that name this package for its full name and for its present repository."""
+        return {f"repositories/{repo.replace('/', '~')}.txt" for repo in (self.full_name, self.repo)}
+
+    @property
     def names(self) -> set[str]:
         """The names it takes."""
         return {self.name, *self.components}
@@ -146,7 +152,7 @@ def parse_entry(text: str) -> Entry:
     """The entry with the text `text`, checked for its form. What only this script writes is left out of it."""
     try:
         data = tomllib.loads(text)
-    except (tomllib.TOMLDecodeError, RecursionError) as error:
+    except (ValueError, RecursionError) as error:  # a number of thousands of digits is a ValueError
         raise Refused(f"The file is no TOML: {quoted(error)}.") from None
     kinds = {
         "name": str, "full_name": str, "repo": str, "owner_id": int, "next_owner_id": int, "components": list,
@@ -206,7 +212,8 @@ def read_entries(root: Path) -> dict[str, Entry]:
 
 
 def is_similar(one: str, other: str) -> bool:
-    """Whether one name could be taken for the other: they differ in `_` only, or in one character."""
+    """Whether one name could be taken for the other: they differ in `_` only, in one character, or in
+    two that changed places."""
     one, other = one.replace("_", ""), other.replace("_", "")
     if one == other:
         return True
@@ -215,6 +222,8 @@ def is_similar(one: str, other: str) -> bool:
     if len(one) > len(other):
         one, other = other, one
     same = next((at for at, (a, b) in enumerate(zip(one, other)) if a != b), len(one))
+    if len(one) == len(other) and one[same + 2 :] == other[same + 2 :] and one[same : same + 2] == other[same : same + 2][::-1]:
+        return True
     rest = same + 1 if len(one) == len(other) else same
     return one[rest:] == other[same + 1 :]
 
@@ -435,7 +444,7 @@ def check_repository(entry: Entry, request: Request, github: GitHub) -> Reposito
         raise Refused(f"{quoted(entry.repo)} has no `package.toml` in its default branch.")
     try:
         package = tomllib.loads(text)
-    except (tomllib.TOMLDecodeError, RecursionError) as error:
+    except (ValueError, RecursionError) as error:  # a number of thousands of digits is a ValueError
         raise Refused(f"`package.toml` of {quoted(entry.repo)} is no TOML: {quoted(error)}.") from None
     owners = package.get("owners", [])
     owners = [owner.lower() for owner in owners if isinstance(owner, str)] if isinstance(owners, list) else []
@@ -492,9 +501,10 @@ def search_lists(entries: Iterable[Entry]) -> dict[str, str]:
 
 
 def write_index(root: Path, entries: dict[str, Entry]) -> None:
-    """Writes every entry and search list that is not there as it should be, and takes away other lists."""
+    """Writes every entry, search list and repository that is not there as it should be, and takes away the others."""
     files = {entry.path: entry.to_toml() for entry in entries.values()} | search_lists(entries.values())
-    for path in root.glob("search/*.tsv"):
+    files |= {file: f"{entry.name}\n" for entry in entries.values() for file in entry.repository_files}
+    for path in [*root.glob("search/*.tsv"), *root.glob("repositories/*.txt")]:
         if path.relative_to(root).as_posix() not in files:
             path.unlink()
     for name, text in files.items():
@@ -510,7 +520,7 @@ def write_index(root: Path, entries: dict[str, Entry]) -> None:
 def save(root: Path, message: str) -> None:
     """Commits and pushes what was written, if anything changed."""
     git = ["git", "-C", str(root), "-c", "user.name=dolang-index", "-c", "user.email=dolang-index@localhost"]
-    subprocess.run([*git, "add", "--all", "--", "packages", "search"], check=True)
+    subprocess.run([*git, "add", "--all", "--", "packages", "search", "repositories"], check=True)
     if subprocess.run([*git, "diff", "--cached", "--quiet"]).returncode == 0:
         return
     subprocess.run([*git, "commit", "--quiet", "-m", message], check=True)
@@ -548,10 +558,17 @@ class Run:
                 how = f"`dolang install {entry.name}` works in a few minutes." if is_new else "The change is in the index."
                 self.github.close(request, f"Done. {how} (The index writes each entry itself, so this request is closed and not merged.)")
                 print(f"request {request.number}: {entry.name}")
-            # Whatever goes wrong with one request, the others behind it get their turn.
-            except Exception as error:  # noqa: BLE001
-                print(f"request {request.number}: not decided, {type(error).__name__}: {error}", file=sys.stderr)
+            except (Unavailable, subprocess.CalledProcessError) as error:
+                print(f"request {request.number}: not decided, {error}", file=sys.stderr)
                 undecided += 1
+            # Whatever else goes wrong with one request, the others behind it get their turn, and this one does not come
+            # back for ever.
+            except Exception as error:  # noqa: BLE001
+                print(f"request {request.number}: failed, {type(error).__name__}: {error}", file=sys.stderr)
+                undecided += 1
+                if not request.is_own:
+                    with contextlib.suppress(Unavailable):
+                        self.github.close(request, "This request could not be read, so it cannot be accepted.")
         return undecided
 
     def weekly(self) -> int:
