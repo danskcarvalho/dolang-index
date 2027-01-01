@@ -1,0 +1,44 @@
+# Decides the pull requests that add or change a package. It runs with the right to write, so it never checks out
+# or runs anything of a request: scripts/index.py reads the one file through GitHub's API.
+name: Packages
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+  schedule:
+    - cron: "17,47 * * * *"
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      job:
+        description: What to run
+        type: choice
+        options: [requests, weekly]
+        default: requests
+
+# One run at a time, so that two requests cannot take one name.
+concurrency:
+  group: packages
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Decide
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          JOB: ${{ github.event.schedule == '23 4 * * 1' && 'weekly' || inputs.job || 'requests' }}
+        run: python3 scripts/index.py "$JOB"
